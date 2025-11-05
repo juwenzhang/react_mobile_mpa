@@ -1,0 +1,3 @@
+export { default as devMultiPagePlugin } from './dev/devMultiPagePlugin';
+export { default as htmlMultiPagePlugin } from './prod/htmlMultiPagePlugin';
+export { default as previewMultiPagePlugin } from './preview/previewMultiPagePlugin';

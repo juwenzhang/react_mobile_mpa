@@ -1,0 +1,7 @@
+{
+    "extends": ["stylelint-config-recommended"],
+    "rules": {
+        "unit-no-unknown": [true, { "ignoreUnits": ["rem", "px"] }]
+    },
+    "ignoreFiles": ["node_modules/**/*", "dist/**/*"]
+}

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://biomejs.dev/schemas/1.8.3/schema.json",
+  "files": {
+    "include": ["src/**/*", "vite.config.ts"],
+    "exclude": ["node_modules", "dist"]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 4,
+    "lineWidth": 100
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "recommended": true,
+      "react": {
+        "recommended": true,
+        "noUnusedProps": "error",
+        "noUnusedState": "error"
+      },
+      "typescript": {
+        "recommended": true,
+        "noUnusedVariables": "error"
+      }
+    }
+  }
+}

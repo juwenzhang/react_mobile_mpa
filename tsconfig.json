@@ -1,0 +1,35 @@
+{
+  "extends": "./tsconfig.mdx.json",
+  "compilerOptions": {
+    "target": "ESNext",
+    "lib": ["DOM", "DOM.Iterable", "ESNext"],
+    "module": "ESNext",
+    "moduleResolution": "Node",
+    "jsx": "react-jsx",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "baseUrl": ".",
+    "paths": {
+        "@/*": ["src/*"],
+        "@base/*": ["src/base/*"],
+        "BASE/*": ["src/base/*"],
+        "@components/*": ["src/components/*"],
+        "COMPONENTS/*": ["src/components/*"],
+    },
+  },
+  "include": [
+    "src/**/*",
+    "configs/**/*",
+    "plugins/**/*"
+  ],
+  "exclude": [
+    "node_modules",
+    "**/*.spec.tsx",
+    "dist"
+  ]
+}
