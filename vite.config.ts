@@ -2,7 +2,8 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
 import process from 'node:process';
-import { devMultiPagePlugin, htmlMultiPagePlugin, previewMultiPagePlugin, vitePluginGlobalInject } from './plugins';
+import { devMultiPagePlugin, htmlMultiPagePlugin, previewMultiPagePlugin } from './plugins';
+import { buildGlobalInjectPlugin } from './plugins/prod/htmlMultiPagePlugin';
 import PagesConfig from './configs/pages';
 
 const getTargetPage = () => {
@@ -33,11 +34,12 @@ export default defineConfig(({ command, mode }) => {
     if (targetPageName && pagesToProcess.length === 0) {
         console.warn(`[未找到页面 "${targetPageName}"]，将启动所有页面`);
     }
-    // const isAllPages = !targetPageName;
+
     return {
         plugins: [
             !isProd && !isPreview && devMultiPagePlugin(pagesToProcess, !!targetPageName),
             react(),
+            isProd && buildGlobalInjectPlugin(), // 新增：构建时处理全局注入资源
             isProd && htmlMultiPagePlugin(isProd, pagesToProcess),
             isPreview && previewMultiPagePlugin(pagesToProcess),
             // https://github.com/vbenjs/vite-plugin-html 这个插件有坑
@@ -73,7 +75,6 @@ export default defineConfig(({ command, mode }) => {
         server: {
             port: 3001,
             host: true,
-            // open: `http://localhost:3001/${pagesToProcess[0]?.filename || 'index.html'}`,
             watch: {
                 include: ['configs/templates/**/*.html', 'src/**/*'],
                 ignored: ['node_modules/**/*', 'dist/**/*']
@@ -86,7 +87,6 @@ export default defineConfig(({ command, mode }) => {
         },
         build: {
             outDir: 'dist',
-            // cssCodeSplit: false,
             emptyOutDir: true,
             copyPublicDir: true,
             rollupOptions: {
@@ -98,9 +98,34 @@ export default defineConfig(({ command, mode }) => {
                 ),
                 output: {
                     dir: 'dist',
-                    chunkFileNames: 'static/js/[name]-[hash].js',
-                    entryFileNames: 'static/js/[name]-[hash].js',
-                    assetFileNames: 'static/[ext]/[name]-[hash].[ext]'
+                    chunkFileNames: (chunkInfo) => {
+                        if (chunkInfo.name.includes('global-inject')) {
+                            return 'shared/js/[name]-[hash].js';
+                        }
+                        return 'static/js/[name]-[hash].js';
+                    },
+                    entryFileNames: (chunkInfo) => {
+                        if (chunkInfo.name.includes('global-inject')) {
+                            return 'shared/js/[name]-[hash].js';
+                        }
+                        return 'static/js/[name]-[hash].js';
+                    },
+                    assetFileNames: (assetInfo) => {
+                        const extType = assetInfo.name?.split('.')[1];
+                        if (extType === 'css') {
+                            if (assetInfo.name?.includes('global-inject') || assetInfo.name?.includes('shared') || assetInfo.name?.includes('adaptor')) {
+                                return 'shared/css/[name]-[hash][extname]';
+                            }
+                            return 'static/css/[name]-[hash][extname]';
+                        }
+                        if (['png', 'jpg', 'jpeg', 'gif', 'svg', 'ico'].includes(extType as string)) {
+                            return 'shared/images/[name]-[hash][extname]';
+                        }
+                        if (['woff', 'woff2', 'ttf', 'eot'].includes(extType as string)) {
+                            return 'shared/fonts/[name]-[hash][extname]';
+                        }
+                        return 'static/[ext]/[name]-[hash][extname]';
+                    }
                 }
             }
         },

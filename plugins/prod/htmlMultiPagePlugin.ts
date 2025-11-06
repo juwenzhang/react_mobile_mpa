@@ -3,7 +3,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import PagesConfig, { defaultInjectConfig } from '../../configs/pages';
 
-const SOURCE_EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx', '.less', '.scss', '.sass'];
+const SOURCE_EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx', '.css', '.less', '.scss', '.sass', '.module.css', '.module.less', '.module.scss', '.module.sass'];
 const FORCE_INJECT_CSS = ['normalize.css'];
 
 const isSourceFile = (filePath: string): boolean => {
@@ -22,7 +22,79 @@ const isNodeModuleResource = (filePath: string): boolean => {
 
 const getSourceEntryName = (filePath: string): string => {
     const baseName = path.basename(filePath).replace(/\.[^/.]+$/, "");
-    return `global-inject-${baseName}`;
+    const dirName = path.dirname(filePath).split('/').pop() || 'shared';
+    return `global-inject-${dirName}-${baseName}`;
+};
+
+// 构建时处理全局注入资源
+const buildGlobalInjectPlugin = (): Plugin => {
+    const globalInjectEntries = new Map();
+    
+    return {
+        name: 'build-global-inject',
+        apply: 'build',
+        buildStart() {
+            const pagesToProcess = PagesConfig;
+            const normalizePath = path.resolve('node_modules/normalize.css/normalize.css');
+            if (fs.existsSync(normalizePath)) {
+                const entryName = 'global-inject-normalize';
+                if (!globalInjectEntries.has(entryName)) {
+                    globalInjectEntries.set(entryName, normalizePath);
+                    this.emitFile({
+                        type: 'chunk',
+                        id: normalizePath,
+                        name: entryName
+                    });
+                }
+            } else {
+                console.warn('【构建警告】: 未找到 normalize.css');
+            }
+            
+            pagesToProcess.forEach((page: any) => {
+                const { inject = {} } = page;
+                const {
+                    js = [],
+                    css = [],
+                    disableDefaultAdapt = false
+                } = inject as any;
+
+                const finalInjectJs = disableDefaultAdapt 
+                    ? [...js]
+                    : [...defaultInjectConfig.js, ...js];
+                
+                const finalInjectCss = [
+                    ...FORCE_INJECT_CSS,
+                    ...(disableDefaultAdapt ? css : [...defaultInjectConfig.css, ...css])
+                ];
+                finalInjectJs.forEach((jsPath: string) => {
+                    if (!isExternalResource(jsPath) && !isNodeModuleResource(jsPath) && isSourceFile(jsPath)) {
+                        const entryName = getSourceEntryName(jsPath);
+                        if (!globalInjectEntries.has(entryName)) {
+                            globalInjectEntries.set(entryName, jsPath);
+                            this.emitFile({
+                                type: 'chunk',
+                                id: jsPath,
+                                name: entryName
+                            });
+                        }
+                    }
+                });
+                finalInjectCss.forEach((cssPath: string) => {
+                    if (cssPath !== 'normalize.css' && !isExternalResource(cssPath) && !isNodeModuleResource(cssPath) && isSourceFile(cssPath)) {
+                        const entryName = getSourceEntryName(cssPath);
+                        if (!globalInjectEntries.has(entryName)) {
+                            globalInjectEntries.set(entryName, cssPath);
+                            this.emitFile({
+                                type: 'chunk',
+                                id: cssPath,
+                                name: entryName
+                            });
+                        }
+                    }
+                });
+            });
+        }
+    };
 };
 
 const htmlMultiPagePlugin = (isProd: boolean, PagesConfig: any): Plugin => {
@@ -52,21 +124,15 @@ const htmlMultiPagePlugin = (isProd: boolean, PagesConfig: any): Plugin => {
                     (chunk: any) => 
                         chunk.type === 'asset' && 
                         chunk.fileName.endsWith('.css') &&
-                        (chunk.name?.startsWith(page.name) || 
-                         chunk.name?.includes('global') || 
-                         chunk.name?.includes('normalize'))
+                        chunk.name?.startsWith(page.name)
                 ) as any[];
                 
                 let scriptPath: string;
-                if (isProd) {
-                    if (entryChunk && entryChunk.fileName) {
-                        scriptPath = `/${entryChunk.fileName}`;
-                    } else {
-                        console.warn(`【构建警告】: 页面 ${page.name} 未找到入口 chunk，使用默认路径`);
-                        scriptPath = `/static/js/${page.name}-[hash].js`;
-                    }
+                if (entryChunk && entryChunk.fileName) {
+                    scriptPath = `/${entryChunk.fileName}`;
                 } else {
-                    scriptPath = `/${page.entry.startsWith('/') ? page.entry.slice(1) : page.entry}`;
+                    console.warn(`【构建警告】: 页面 ${page.name} 未找到入口 chunk`);
+                    scriptPath = `/static/js/${page.name}-[hash].js`;
                 }
 
                 const { inject = {} } = page;
@@ -91,18 +157,29 @@ const htmlMultiPagePlugin = (isProd: boolean, PagesConfig: any): Plugin => {
                     
                     if (isExternalResource(cssPath)) {
                         href = cssPath;
-                    } else if (isNodeModuleResource(cssPath)) {
-                        href = `/${cssPath}`;
+                    } else if (cssPath === 'normalize.css') {
+                        const normalizeAsset = Object.values(bundle).find((asset: any) => 
+                            asset.type === 'asset' && 
+                            (asset.name === 'global-inject-normalize' || asset.fileName.includes('normalize')) && 
+                            asset.fileName.endsWith('.css')
+                        );
+                        if (normalizeAsset) {
+                            href = `/${normalizeAsset.fileName}`;
+                            console.log(`【资源匹配】normalize.css -> ${normalizeAsset.fileName}`);
+                        } else {
+                            href = 'https://cdn.jsdelivr.net/npm/normalize.css@8.0.1/normalize.css';
+                            console.warn('【构建警告】: 未找到编译后的 normalize.css，使用 CDN 版本');
+                        }
                     } else if (isSourceFile(cssPath)) {
-                        // 查找编译后的 CSS 文件
                         const entryName = getSourceEntryName(cssPath);
                         const builtAsset = Object.values(bundle).find((asset: any) => 
                             asset.type === 'asset' && 
-                            asset.fileName.includes(entryName) && 
+                            asset.fileName.includes(entryName.replace('global-inject-', '')) && 
                             asset.fileName.endsWith('.css')
                         );
                         if (builtAsset) {
                             href = `/${builtAsset.fileName}`;
+                            console.log(`【资源匹配】CSS: ${cssPath} -> ${builtAsset.fileName}`);
                         } else {
                             console.warn(`【构建警告】: 未找到编译后的 CSS 文件: ${cssPath}`);
                             href = `/${cssPath}`;
@@ -112,7 +189,7 @@ const htmlMultiPagePlugin = (isProd: boolean, PagesConfig: any): Plugin => {
                     }
 
                     const resourceType = isExternalResource(cssPath) ? 'external' : 
-                                       isNodeModuleResource(cssPath) ? 'node-module' : 
+                                       cssPath === 'normalize.css' ? 'node-module' : 
                                        isSourceFile(cssPath) ? 'source' : 'static';
 
                     resourceTags.push(`<link rel="stylesheet" href="${href}" data-global-inject="true" data-resource-type="${resourceType}">`);
@@ -130,10 +207,11 @@ const htmlMultiPagePlugin = (isProd: boolean, PagesConfig: any): Plugin => {
                         const entryName = getSourceEntryName(jsPath);
                         const builtChunk = Object.values(bundle).find((chunk: any) => 
                             chunk.type === 'chunk' && 
-                            (chunk.facadeModuleId?.includes(entryName) || chunk.name?.includes(entryName))
+                            chunk.name === entryName
                         );
                         if (builtChunk) {
                             src = `/${builtChunk.fileName}`;
+                            console.log(`【资源匹配】JS: ${jsPath} -> ${builtChunk.fileName}`);
                         } else {
                             console.warn(`【构建警告】: 未找到编译后的 JS 文件: ${jsPath}`);
                             src = `/${jsPath}`;
@@ -155,8 +233,9 @@ const htmlMultiPagePlugin = (isProd: boolean, PagesConfig: any): Plugin => {
                     .replace(/<%= pageName %>/g, page.name)
                     .replace(/<title>.*?<\/title>/, `<title>${page.title}</title>`)
                     .replace(/<div id=".*?-root"><\/div>/g, `<div id="${page.name}-root"></div>`)
-                    .replace(/<script[^>]*src="[^"]*"[^>]*><\/script>/g, `<script type="module" src="${scriptPath}"></script>`)
                     .replace(/<%= injectScript %>/g, `<script type="module" src="${scriptPath}"></script>`);
+
+                result = result.replace(/<script[^>]*src="[^"]*"[^>]*><\/script>/g, '');
 
                 if (resourceTags.length > 0) {
                     result = result.replace(/<\/head>/, `    ${resourceTags.join('\n    ')}\n  </head>`);
@@ -172,6 +251,11 @@ const htmlMultiPagePlugin = (isProd: boolean, PagesConfig: any): Plugin => {
                         `    ${cssLinks}\n  $1`
                     );
                 }
+
+                result = result.replace(
+                    /(<\/body>)/,
+                    `    <script type="module" src="${scriptPath}"></script>\n  $1`
+                );
                 
                 if (page.meta?.length) {
                     const metaTags = page.meta
@@ -199,3 +283,4 @@ const htmlMultiPagePlugin = (isProd: boolean, PagesConfig: any): Plugin => {
 };
 
 export default htmlMultiPagePlugin;
+export { buildGlobalInjectPlugin };

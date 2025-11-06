@@ -29,7 +29,7 @@ export interface PageConfig {
 
 const defaultInjectConfig = {
     js: ['src/shared/adaptor/js/mobile_adaptor.ts'],
-    css: ['src/shared/adaptor/css/mobile_adaptor.css']
+    css: ['src/shared/adaptor/css/mobile_adaptor.scss']
 }
 
 const PagesConfig: PageConfig[] = [
