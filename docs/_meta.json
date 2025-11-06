@@ -1,0 +1,12 @@
+[
+    {
+        "text": "introduce",
+        "link": "/introduce/basic_dir",
+        "activeMatch": "/introduce/basic_dir"
+    },
+    {
+        "text": "vite",
+        "link": "/vite/define_plugin",
+        "activeMatch": "/vite/define_plugin"
+    }
+]

@@ -20,6 +20,16 @@ export interface PageConfig {
     filename: string;
     title: string;
     meta?: Array<{ name: string; content: string }>;
+    inject?: {
+        js: string[];
+        css: string[];
+        disableDefaultDadaptor?: boolean;
+    }
+}
+
+const defaultInjectConfig = {
+    js: ['src/shared/adaptor/js/mobile_adaptor.ts'],
+    css: ['src/shared/adaptor/css/mobile_adaptor.css']
 }
 
 const PagesConfig: PageConfig[] = [
@@ -62,3 +72,6 @@ const PagesConfig: PageConfig[] = [
 ]
 
 export default PagesConfig;
+export {
+    defaultInjectConfig,
+}

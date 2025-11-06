@@ -1,8 +1,8 @@
 import { defineConfig } from 'vite';
-import react from '@vitejs/plugin-react-swc';
+import react from '@vitejs/plugin-react';
 import path from 'node:path';
 import process from 'node:process';
-import { devMultiPagePlugin, htmlMultiPagePlugin, previewMultiPagePlugin } from './plugins';
+import { devMultiPagePlugin, htmlMultiPagePlugin, previewMultiPagePlugin, vitePluginGlobalInject } from './plugins';
 import PagesConfig from './configs/pages';
 
 const getTargetPage = () => {
@@ -23,20 +23,21 @@ const getTargetPage = () => {
 export default defineConfig(({ command, mode }) => {
     const isProd = command === 'build';
     const isPreview = command === 'serve' && mode === 'production';
-    const targetPageName = getTargetPage() as string | undefined;
+    const targetPageName = getTargetPage() as string;
 
     const pagesToProcess = targetPageName
         ? PagesConfig.filter(page => page.name === targetPageName)
         : PagesConfig;
+    const targetPageNames = pagesToProcess.map(page => page.name);
 
     if (targetPageName && pagesToProcess.length === 0) {
         console.warn(`[未找到页面 "${targetPageName}"]，将启动所有页面`);
     }
-    const isAllPages = !targetPageName;
+    // const isAllPages = !targetPageName;
     return {
         plugins: [
+            !isProd && !isPreview && devMultiPagePlugin(pagesToProcess, !!targetPageName),
             react(),
-            !isProd && !isPreview && devMultiPagePlugin(pagesToProcess, isAllPages),
             isProd && htmlMultiPagePlugin(isProd, pagesToProcess),
             isPreview && previewMultiPagePlugin(pagesToProcess),
             // https://github.com/vbenjs/vite-plugin-html 这个插件有坑
@@ -68,7 +69,7 @@ export default defineConfig(({ command, mode }) => {
             //         };
             //     })
             // })
-        ],
+        ].filter(Boolean),
         server: {
             port: 3001,
             host: true,
