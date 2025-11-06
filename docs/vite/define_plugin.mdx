@@ -1,0 +1,115 @@
+# Define_Plugin
+
+:::note
+
+## Vite插件核心概念
+
+### 插件是什么讷？？
+
+* Vite 插件是基于 Rollup 插件接口的扩展机制吧，核心是用于在`开发环境`，`生产环境`和`预览环境`下的扩展和优化吧
+
+* 插件的基本定义规则：
+
+```typescript
+import type { Plugin } from 'vite';
+
+const myPlugin = (...args: any[]): Plugin {
+    return {
+        name: "my_plugin",  // 定义插件的名字吧
+
+        enforce: 'pre' | 'post',  // 插件执行顺序
+        apply: 'dev' | 'build' | 'both' | 'serve',  // 插件应用的模式指定吧
+
+        /// 生命周期钩子
+        config(config) {},  /// 进行修改配置吧
+        configResolved(resolvedConfig) {},  /// 配置解析完成后
+        configureServer(server) {}, /// 开发服务器配置吧
+        configurePreviewServer(server) {},  /// 预览器服务器配置
+        transform(code, id) {},  /// 代码转换配置
+        generateBundle(options, bundle) {}
+    }
+}
+```
+
+### Vite 插件分类以及核心功能
+
+* 开发环境插件
+
+    * 也就是定义插件的类型为： `apply: serve` 即可吧
+
+    * 常搭配的狗子函数是： `config(读取配置用的吧)` `configResolved(配置解析完后的操作)`
+
+    ```typescript
+    config(config, { command, mode }) {
+        // 修改 Vite 配置
+        return {
+            server: { port: 3000 },
+            build: { outDir: 'dist' },
+            resolve: { alias: { '@': '/src' } }
+        };
+    }
+    ```
+
+    ```typescript
+    configureServer(server) {
+        return () => {
+            server.middlewares.use('/api', apiMiddleware);
+
+            server.middlewares.use((req, res, next) => {
+                if (req.url === '/virtual-file') {
+                    res.end('Virtual Content');
+                } else {
+                    next();
+                }
+            });
+        };
+    }
+    ```
+
+    ```typescript
+    transform(code, id) {
+        // 只处理特定文件
+        if (id.endsWith('.vue') || id.endsWith('.jsx')) {
+            return {
+                code: transformCode(code),
+                map: null // 可选的 source map
+            };
+        }
+    }
+    ```
+
+    ```typescript
+    generateBundle(options, bundle) {
+        // 添加虚拟文件
+        this.emitFile({
+            type: 'asset',
+            fileName: 'virtual-file.js',
+            source: 'console.log("virtual")'
+        });
+    
+        // 修改现有文件
+        for (const [fileName, chunk] of Object.entries(bundle)) {
+            if (chunk.type === 'chunk') {
+                chunk.code = chunk.code.replace(/console\.log/g, '// console.log');
+            }
+        }
+    }
+    ```
+
+    ```typescript
+    resolveId(source, importer) {
+        // 自定义模块解析
+        if (source === 'virtual-module') {
+            return '\0virtual-module'; // 虚拟模块 ID
+        }
+    },
+
+    load(id) {
+        // 加载虚拟模块
+        if (id === '\0virtual-module') {
+            return 'export default "Virtual Module"';
+        }
+    }
+    ```
+
+:::
